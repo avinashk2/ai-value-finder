@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Value Finder</title>
+<style>
+:root{color-scheme:light;--bg:#f6f6f4;--s:#fff;--t:#191919;--t2:#5f5f5f;--line:#e2e2de;--GPT:#00b894;--Claude:#f47230;--Gemini:#257de0;--hl:#eef4fd}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111;--s:#191919;--t:#efefef;--t2:#a5a5a5;--line:#333;--GPT:#00a888;--Claude:#e76624;--Gemini:#338ced;--hl:#1c2733}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:28px 16px 48px}h1{font-size:26px;margin:0}p{margin:4px 0 0;color:var(--t2);max-width:70ch}
+.card{background:var(--s);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px}
+.f{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:end}.f>label{font-size:13px;color:var(--t2);display:grid;gap:4px}
+input[type=search],select,button{font:inherit;color:var(--t);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 10px;min-height:38px}
+input[type=search]{width:210px}button{cursor:pointer}fieldset{border:0;padding:0;margin:0;display:flex;gap:12px;min-height:38px;align-items:center}
+.f .c{display:flex;gap:6px;align-items:center;color:var(--t);font-size:15px;min-height:38px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+:focus-visible{outline:2px solid var(--Gemini);outline-offset:2px}
+#pick{font-size:16px}#pick b{font-size:19px}
+h2{font-size:16px;margin:0 0 2px}.wrap{overflow-x:auto}svg{display:block;width:100%;min-width:620px;height:auto}
+svg text{fill:var(--t2);font-size:12px}svg .lab{fill:var(--t)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:nth-child(1),td:nth-child(1),th:nth-child(2),td:nth-child(2){text-align:left}th button{border:0;background:none;padding:0;min-height:0;font-weight:600;font-size:13px}
+td .dot{margin-right:8px}tr.best{background:var(--hl)}.tag{font-size:12px;border:1px solid var(--line);border-radius:5px;padding:1px 6px;margin-left:8px;background:var(--s)}
+#tip{position:fixed;pointer-events:none;background:var(--s);border:1px solid var(--line);border-radius:8px;padding:8px 11px;font-size:13px;box-shadow:0 4px 16px #0003;display:none;z-index:2}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>AI Value Finder</h1><p>GPT, Claude and Gemini models compared by intelligence and by what each task costs.</p>
+<div class="card" id="load" hidden><h2>Load your data file</h2><p>This page has no data inside it. Choose your <code>data.json</code>. It stays in this browser and is not uploaded.</p><p id="err" role="alert"></p><br><input type="file" id="file" accept=".json" aria-label="Choose data file"></div>
+<div id="app" hidden>
+<div class="card f">
+<label>Search<input type="search" id="q" placeholder="e.g. sol medium"></label>
+<fieldset id="fam" aria-label="Model family"></fieldset>
+<label>Effort<select id="eff"></select></label>
+<label>Minimum intelligence<select id="min"><option value="0">Any</option><option>20</option><option>30</option><option>40</option><option>50</option><option>55</option><option>60</option></select></label>
+<label>Maximum cost per task<select id="max"><option value="Infinity">Any</option><option value=".25">$0.25</option><option value=".5">$0.50</option><option value="1">$1</option><option value="2">$2</option><option value="5">$5</option><option value="10">$10</option></select></label>
+<label class="c"><input type="checkbox" id="bo">Best value only</label><button id="reset">Reset</button></div>
+<div class="card" id="pick" aria-live="polite"></div>
+<div class="card"><h2>Intelligence against cost</h2><p>Higher is smarter, further left is cheaper. The line joins the best value models. The cost scale grows 10 times at each step.</p><div class="wrap" id="chart"></div></div>
+<div class="card"><h2 id="count"></h2><p>“Best value” means no other GPT, Claude or Gemini setting is at least as smart for the same cost or less. Click a heading to sort.</p><div class="wrap"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table></div></div>
+<p id="src" style="margin-top:16px;font-size:13px"></p></div></main><div id="tip"></div>
+<script src="data.js" onerror="void 0"></script>
+<script>
+const $=i=>document.getElementById(i),F=['GPT','Claude','Gemini'],esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=c=>'$'+(c<.01?c.toFixed(4):c<1?c.toFixed(3):c.toFixed(2)),mins=s=>s==null?'–':(s/60).toFixed(1)+' min',ratio=v=>v>=100?Math.round(v).toLocaleString('en'):v.toFixed(1);
+const C=[['name','Model'],['effort','Effort'],['iq','Intelligence'],['cost','Cost per task'],['value','Points per $1'],['time','Time per task'],['inp','Input $/1M'],['out','Output $/1M']];
+const E=['non-reasoning','default','low','medium','high','xhigh','max','persistent'];
+let M=[],key='iq',dir=1;
+function start(d){
+ if(!d||!Array.isArray(d.models)||!d.models.length||!d.models.every(m=>F.includes(m.family)&&m.iq>0&&m.cost>0))throw Error('This file does not have the expected model data.');
+ M=d.models.map(m=>({...m,value:m.iq/m.cost}));
+ M.forEach(m=>m.best=!M.some(e=>e!==m&&e.iq>=m.iq&&e.cost<=m.cost&&(e.iq>m.iq||e.cost<m.cost)));
+ $('fam').innerHTML=F.map(f=>`<label class="c"><input type="checkbox" value="${f}" checked><span class="dot" style="background:var(--${f})"></span>${f}</label>`).join('');
+ $('eff').innerHTML='<option value="">Any</option>'+[...new Set(M.map(m=>m.effort))].sort((a,b)=>E.indexOf(a)-E.indexOf(b)).map(e=>`<option>${esc(e)}</option>`).join('');
+ $('src').innerHTML=`Data: <a href="https://artificialanalysis.ai/" style="color:inherit">${esc(d.source)}</a>, as of ${esc(d.asOf)}. Cost per task is the average cost of one task in their Intelligence Index test, so your own cost will differ.`;
+ $('load').hidden=true;$('app').hidden=false;draw();
+}
+function draw(){
+ const w=$('q').value.toLowerCase().split(/\s+/).filter(Boolean),fs=[...$('fam').querySelectorAll(':checked')].map(x=>x.value);
+ const R=M.filter(m=>fs.includes(m.family)&&(!$('eff').value||m.effort===$('eff').value)&&m.iq>=+$('min').value&&m.cost<=+$('max').value&&(!$('bo').checked||m.best)&&w.every(x=>`${m.family} ${m.name} ${m.effort}`.toLowerCase().includes(x)));
+ const v=m=>key==='effort'?E.indexOf(m.effort):m[key]??Infinity;
+ R.sort((a,b)=>(v(a)<v(b)?-1:v(a)>v(b)?1:a.iq-b.iq)*dir);
+ $('head').innerHTML=C.map(([k,l])=>`<th scope="col" aria-sort="${k===key?dir>0?'ascending':'descending':'none'}"><button data-k="${k}">${l}${k===key?dir>0?' ↑':' ↓':''}</button></th>`).join('');
+ $('body').innerHTML=R.map(m=>`<tr class="${m.best?'best':''}"><td><span class="dot" style="background:var(--${m.family})"></span>${esc(m.name)}${m.best?'<span class="tag">Best value</span>':''}</td><td>${esc(m.effort)}</td><td>${m.iq.toFixed(1)}</td><td>${money(m.cost)}</td><td>${ratio(m.value)}</td><td>${mins(m.time)}</td><td>${m.inp==null?'–':'$'+m.inp}</td><td>${m.out==null?'–':'$'+m.out}</td></tr>`).join('')||'<tr><td colspan="8">No models match. Try removing a filter.</td></tr>';
+ $('count').textContent=`${R.length} of ${M.length} model settings`;
+ const t=R.length&&R.reduce((a,b)=>b.value>a.value?b:a);
+ $('pick').innerHTML=t?`Most intelligence per dollar in this list: <b>${esc(t.name)} (${esc(t.effort)})</b><br>Scores ${t.iq.toFixed(1)} at ${money(t.cost)} per task.${+$('min').value?'':' <span style="color:var(--t2)">Very cheap, weak models win this easily, so set a minimum intelligence for a useful answer.</span>'}`:'No models match these filters.';
+ chart(R);
+}
+function chart(R){
+ const W=1000,H=400,l=44,r=20,t=14,b=44,x=c=>l+(Math.log10(c)+2.5)/4.1*(W-l-r),y=q=>H-b-q/70*(H-t-b);
+ let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Scatter chart of intelligence against cost per task. The table below has the same data.">`;
+ for(let q=0;q<=70;q+=10)s+=`<line x1="${l}" x2="${W-r}" y1="${y(q)}" y2="${y(q)}" stroke="var(--line)"/><text x="${l-8}" y="${y(q)+4}" text-anchor="end">${q}</text>`;
+ for(const c of[.01,.1,1,10])s+=`<text x="${x(c)}" y="${H-b+18}" text-anchor="middle">$${c}</text>`;
+ s+=`<text x="${(W+l-r)/2}" y="${H-6}" text-anchor="middle">Cost per task (US dollars)</text>`;
+ const B=R.filter(m=>m.best).sort((a,b)=>a.cost-b.cost);
+ if(B.length>1)s+=`<polyline fill="none" stroke="var(--t2)" stroke-width="2" stroke-opacity=".55" points="${B.map(m=>x(m.cost)+','+y(m.iq)).join(' ')}"/>`;
+ R.forEach((m,i)=>s+=`<g data-i="${i}"><circle cx="${x(m.cost)}" cy="${y(m.iq)}" r="13" fill="transparent"/><circle cx="${x(m.cost)}" cy="${y(m.iq)}" r="${m.best?6:5}" fill="var(--${m.family})" stroke="var(--s)" stroke-width="2"/></g>`);
+ $('chart').innerHTML=s+'</svg>';const tip=$('tip');tip.style.display='none';
+ $('chart').onpointermove=e=>{const g=e.target.closest('g');if(!g){tip.style.display='none';return}const m=R[g.dataset.i];
+  tip.innerHTML=`<b>${esc(m.name)} (${esc(m.effort)})</b><br>${m.family}${m.best?', best value':''}<br>Intelligence ${m.iq.toFixed(1)}<br>${money(m.cost)} per task<br>${ratio(m.value)} points per $1`;
+  tip.style.display='block';tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=Math.min(e.clientY+14,innerHeight-tip.offsetHeight-8)+'px'};
+ $('chart').onpointerleave=()=>tip.style.display='none';
+}
+$('app').addEventListener('input',draw);
+$('head').onclick=e=>{const k=e.target.dataset.k;if(!k)return;if(k===key)dir=-dir;else{key=k;dir=k==='value'?-1:1}draw();$('head').querySelector(`[data-k=${k}]`).focus()};
+$('reset').onclick=()=>{$('q').value='';$('eff').value='';$('min').value='0';$('max').value='Infinity';$('bo').checked=false;$('fam').querySelectorAll('input').forEach(i=>i.checked=true);key='iq';dir=1;draw()};
+$('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());start(d);try{localStorage.setItem('avf',JSON.stringify(d))}catch{}}catch(x){$('err').textContent='Could not use that file. '+x.message}};
+let d=window.AI_DATA;if(!d)try{d=JSON.parse(localStorage.getItem('avf'))}catch{}
+try{start(d)}catch{$('load').hidden=false}
+</script></body></html>
