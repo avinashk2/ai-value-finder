@@ -23,7 +23,8 @@ td .dot{margin-right:8px}tr.best{background:var(--hl)}.tag{font-size:12px;border
 [hidden]{display:none!important}
 </style></head><body><main>
 <h1>AI Value Finder</h1><p>GPT, Claude and Gemini models compared by intelligence and by what each task costs.</p>
-<div class="card" id="load" hidden><h2>Load your data file</h2><p>This page has no data inside it. Choose your <code>data.json</code>. It stays in this browser and is not uploaded.</p><p id="err" role="alert"></p><br><input type="file" id="file" accept=".json" aria-label="Choose data file"></div>
+<div class="card" id="load" hidden><h2>Load your data file</h2><p>This page has no data inside it. Choose your <code>data.json</code>. It stays in this browser and is not uploaded.</p><br><input type="file" id="file" accept=".json" aria-label="Choose data file"></div>
+<p id="err" role="alert"></p>
 <div id="app" hidden>
 <div class="card f">
 <label>Search<input type="search" id="q" placeholder="e.g. sol medium"></label>
@@ -31,7 +32,7 @@ td .dot{margin-right:8px}tr.best{background:var(--hl)}.tag{font-size:12px;border
 <label>Effort<select id="eff"></select></label>
 <label>Minimum intelligence<select id="min"><option value="0">Any</option><option>20</option><option>30</option><option>40</option><option selected>50</option><option>55</option><option>60</option></select></label>
 <label>Maximum cost per task<select id="max"><option value="Infinity">Any</option><option value=".25">$0.25</option><option value=".5">$0.50</option><option value="1">$1</option><option value="2">$2</option><option value="5">$5</option><option value="10">$10</option></select></label>
-<label class="c"><input type="checkbox" id="bo">Best value only</label><button id="reset">Reset</button></div>
+<label class="c"><input type="checkbox" id="bo">Best value only</label><button id="reset">Reset</button><button id="change">Change data file</button></div>
 <div class="card" id="pick" aria-live="polite"></div>
 <div class="card"><h2>Intelligence against cost</h2><p>Higher is smarter, further left is cheaper. The line joins the best value models. The cost scale grows 10 times at each step.</p><div class="wrap" id="chart"></div></div>
 <div class="card"><h2 id="count"></h2><p>“Best value” means no other setting from the families you ticked is at least as smart for the same cost or less. Click a heading to sort.</p><div class="wrap"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table></div></div>
@@ -83,7 +84,8 @@ function chart(R){
 $('app').addEventListener('input',draw);
 $('head').onclick=e=>{const k=e.target.dataset.k;if(!k)return;if(k===key)dir=-dir;else{key=k;dir=k==='value'?-1:1}draw();$('head').querySelector(`[data-k=${k}]`).focus()};
 $('reset').onclick=()=>{$('q').value='';$('eff').value='';$('min').value='50';$('max').value='Infinity';$('bo').checked=false;$('fam').querySelectorAll('input').forEach(i=>i.checked=true);key='iq';dir=1;draw()};
-$('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());start(d);try{localStorage.setItem('avf',JSON.stringify(d))}catch{}}catch(x){$('err').textContent='Could not use that file. '+x.message}};
-let d=window.AI_DATA;if(!d)try{d=JSON.parse(localStorage.getItem('avf'))}catch{}
+$('change').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('err').textContent='';try{const d=JSON.parse(await f.text());start(d);try{localStorage.setItem('avf',JSON.stringify(d))}catch{}}catch(x){$('err').textContent='Could not use that file. '+x.message}e.target.value=''};
+let d=window.AI_DATA;try{const s=JSON.parse(localStorage.getItem('avf'));if(s&&(!d||s.asOf>d.asOf))d=s}catch{}
 try{start(d)}catch{$('load').hidden=false}
 </script></body></html>
