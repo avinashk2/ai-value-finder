@@ -41,7 +41,7 @@ td .dot{margin-right:8px}tr.best{background:var(--hl)}.tag{font-size:12px;border
 const $=i=>document.getElementById(i),F=['GPT','Claude','Gemini'],esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money=c=>'$'+(c<.01?c.toFixed(4):c<1?c.toFixed(3):c.toFixed(2)),mins=s=>s==null?'–':(s/60).toFixed(1)+' min',ratio=v=>v>=100?Math.round(v).toLocaleString('en'):v.toFixed(1);
 const C=[['name','Model'],['effort','Effort'],['iq','Intelligence'],['cost','Cost per task'],['value','Points per $1'],['time','Time per task'],['inp','Input $/1M'],['out','Output $/1M']];
-const E=['non-reasoning','default','low','medium','high','xhigh','max','persistent'];
+const E=['non-reasoning','default','minimal','low','medium','high','xhigh','max','persistent'];
 let M=[],key='iq',dir=1;
 function start(d){
  if(!d||!Array.isArray(d.models)||!d.models.length||!d.models.every(m=>F.includes(m.family)&&m.iq>0&&m.cost>0))throw Error('This file does not have the expected model data.');
