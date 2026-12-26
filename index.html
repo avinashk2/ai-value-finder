@@ -14,10 +14,10 @@ input[type=search]{width:210px}button{cursor:pointer}fieldset{border:0;padding:0
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
 :focus-visible{outline:2px solid var(--Gemini);outline-offset:2px}
 .tops{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:8px}#pick b{font-size:18px}
-h2{font-size:16px;margin:0 0 2px}.wrap{overflow-x:auto}svg{display:block;width:100%;min-width:620px;height:auto}
+h2{font-size:16px;margin:0 0 2px}.wrap{overflow-x:auto}svg{display:block;width:100%;height:auto}
 svg text{fill:var(--t2);font-size:12px}svg .lab{fill:var(--t)}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
-th:nth-child(-n+3),td:nth-child(-n+3){text-align:left}th button{border:0;background:none;padding:0;min-height:0;font-weight:600;font-size:13px}
+th:nth-child(-n+3),td:nth-child(-n+3){text-align:left}th button{border:0;background:none;padding:0;min-height:28px;font-weight:600;font-size:13px}
 td .dot{margin-right:8px}tr.best{background:var(--hl)}.tag{font-size:12px;border:1px solid var(--line);border-radius:5px;padding:1px 6px;margin-left:8px;background:var(--s)}
 #tip{position:fixed;pointer-events:none;background:var(--s);border:1px solid var(--line);border-radius:8px;padding:8px 11px;font-size:13px;box-shadow:0 4px 16px #0003;display:none;z-index:2}
 [hidden]{display:none!important}
@@ -72,13 +72,14 @@ function draw(){
 }
 function chart(R){
  const T=document.querySelector('[name=ax]:checked').value==='time',val=m=>T?(m.time>0?m.time/60:null):m.cost,top=m=>T?m.fast:m.best,no=R.filter(m=>val(m)==null).length;
- const lo=T?Math.log10(.3):-2.5,span=T?Math.log10(100)-lo:4.1;
+ const vs=M.map(val).filter(v=>v!=null).map(Math.log10),lo=Math.min(T?Math.log10(.3):-2.5,...vs.map(v=>v-.05)),hi=Math.max(T?2:1.6,...vs.map(v=>v+.05)),span=hi-lo,Y=Math.max(70,...M.map(m=>Math.ceil(m.iq/10)*10));
+ const ticks=[-4,-3,-2,-1,0,1,2,3,4].flatMap(p=>(T?[1,2,5]:[1]).map(k=>+(k*10**p).toPrecision(1))).filter(c=>Math.log10(c)>=lo&&Math.log10(c)<=hi-.03);
  $('ct').textContent='Intelligence against '+(T?'time':'cost');
  $('cd').textContent=(T?'Higher is smarter, further left is faster. The line joins the smartest models for the time they take. The time scale is not even: each step is 2 to 3 times the one before.':'Higher is smarter, further left is cheaper. The line joins the best value models. The cost scale grows 10 times at each step.')+(no?` Not shown because the ${T?'time':'cost'} is not known: ${no}.`:'');
- const W=1000,H=400,l=44,r=20,t=14,b=44,x=c=>l+(Math.log10(c)-lo)/span*(W-l-r),y=q=>H-b-q/70*(H-t-b);
+ const cw=$('chart').clientWidth,small=cw>0&&cw<620,W=small?Math.max(cw,240):1000,H=small?320:400,l=44,r=20,t=14,b=44,x=c=>l+(Math.log10(c)-lo)/span*(W-l-r),y=q=>H-b-q/Y*(H-t-b);
  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Scatter chart of intelligence against ${T?'time':'cost'} per task. The table below has the same data.">`;
- for(let q=0;q<=70;q+=10)s+=`<line x1="${l}" x2="${W-r}" y1="${y(q)}" y2="${y(q)}" stroke="var(--line)"/><text x="${l-8}" y="${y(q)+4}" text-anchor="end">${q}</text>`;
- for(const c of T?[.5,1,2,5,10,20,50]:[.01,.1,1,10])s+=`<text x="${x(c)}" y="${H-b+18}" text-anchor="middle">${T?c+" min":"$"+c}</text>`;
+ for(let q=0;q<=Y;q+=10)s+=`<line x1="${l}" x2="${W-r}" y1="${y(q)}" y2="${y(q)}" stroke="var(--line)"/><text x="${l-8}" y="${y(q)+4}" text-anchor="end">${q}</text>`;
+ for(const c of ticks)s+=`<text x="${x(c)}" y="${H-b+18}" text-anchor="middle">${T?c+(small?"":" min"):"$"+c}</text>`;
  s+=`<text x="${(W+l-r)/2}" y="${H-6}" text-anchor="middle">${T?'Time per task (minutes)':'Cost per task (US dollars)'}</text>`;
  const B=R.filter(top).sort((a,b)=>val(a)-val(b));
  if(B.length>1)s+=`<polyline fill="none" stroke="var(--t2)" stroke-width="2" stroke-opacity=".55" points="${B.map(m=>x(val(m))+','+y(m.iq)).join(' ')}"/>`;
@@ -90,6 +91,7 @@ function chart(R){
  $('chart').onpointerleave=()=>tip.style.display='none';
 }
 $('app').addEventListener('input',draw);
+let lastW=innerWidth;addEventListener('resize',()=>{if(innerWidth!==lastW){lastW=innerWidth;if(M.length)draw()}});
 $('head').onclick=e=>{const k=e.target.dataset.k;if(!k)return;if(k===key)dir=-dir;else{key=k;dir=k==='value'?-1:1}draw();$('head').querySelector(`[data-k=${k}]`).focus()};
 $('reset').onclick=()=>{$('q').value='';$('eff').value='';$('min').value='30';$('max').value='Infinity';$('bo').checked=false;$('fam').querySelectorAll('input').forEach(i=>i.checked=true);key='iq';dir=1;draw()};
 const tick=on=>{$('fam').querySelectorAll('input').forEach(i=>i.checked=on);draw()};$('all').onclick=()=>tick(true);$('none').onclick=()=>tick(false);
