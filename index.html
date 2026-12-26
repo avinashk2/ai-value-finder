@@ -34,7 +34,7 @@ td .dot{margin-right:8px}tr.best{background:var(--hl)}.tag{font-size:12px;border
 <label class="c"><input type="checkbox" id="bo">Best value only</label><button id="reset">Reset</button><button id="change">Change data file</button>
 <fieldset><legend>Model providers <button class="link" id="all">Select all</button><button class="link" id="none">Clear all</button></legend><div id="fam"></div></fieldset></div>
 <div class="card" id="pick" aria-live="polite"></div>
-<div class="card"><h2>Intelligence against cost</h2><p>Higher is smarter, further left is cheaper. The line joins the best value models. The cost scale grows 10 times at each step.</p><div class="wrap" id="chart"></div></div>
+<div class="card"><h2 id="ct"></h2><div class="f" role="radiogroup" aria-label="Compare intelligence with"><label class="c"><input type="radio" name="ax" value="cost" checked>Cost</label><label class="c"><input type="radio" name="ax" value="time">Time</label></div><p id="cd"></p><div class="wrap" id="chart"></div></div>
 <div class="card"><h2 id="count"></h2><p>“Best value” means no other setting from the providers you ticked is at least as smart for the same cost or less. Click a heading to sort.</p><div class="wrap"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table></div></div>
 <p id="src" style="margin-top:16px;font-size:13px"></p></div></main><div id="tip"></div>
 <script src="data.js" onerror="void 0"></script>
@@ -58,6 +58,8 @@ function draw(){
  const w=$('q').value.toLowerCase().split(/\s+/).filter(Boolean),fs=[...$('fam').querySelectorAll(':checked')].map(x=>x.value);
  const P=M.filter(m=>m.cost!=null&&fs.includes(m.family));
  M.forEach(m=>m.best=P.includes(m)&&!P.some(e=>e.iq>=m.iq&&e.cost<=m.cost&&(e.iq>m.iq||e.cost<m.cost)));
+ const T=M.filter(m=>m.time>0&&fs.includes(m.family));
+ M.forEach(m=>m.fast=T.includes(m)&&!T.some(e=>e.iq>=m.iq&&e.time<=m.time&&(e.iq>m.iq||e.time<m.time)));
  const R=M.filter(m=>fs.includes(m.family)&&(!$('eff').value||m.effort===$('eff').value)&&m.iq>=+$('min').value&&(m.cost??Infinity)<=+$('max').value&&(!$('bo').checked||m.best)&&w.every(x=>`${m.family} ${BRAND[m.family]||''} ${m.name} ${m.effort}`.toLowerCase().includes(x)));
  const v=m=>key==='effort'?E.indexOf(m.effort):typeof m[key]==='string'?m[key].toLowerCase():m[key];
  R.sort((a,b)=>(v(a)==null)-(v(b)==null)||(v(a)<v(b)?-1:v(a)>v(b)?1:a.iq-b.iq)*dir);
@@ -69,17 +71,21 @@ function draw(){
  chart(R);
 }
 function chart(R){
- const W=1000,H=400,l=44,r=20,t=14,b=44,x=c=>l+(Math.log10(c)+2.5)/4.1*(W-l-r),y=q=>H-b-q/70*(H-t-b);
- let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Scatter chart of intelligence against cost per task. The table below has the same data.">`;
+ const T=document.querySelector('[name=ax]:checked').value==='time',val=m=>T?(m.time>0?m.time/60:null):m.cost,top=m=>T?m.fast:m.best,no=R.filter(m=>val(m)==null).length;
+ const lo=T?Math.log10(.3):-2.5,span=T?Math.log10(100)-lo:4.1;
+ $('ct').textContent='Intelligence against '+(T?'time':'cost');
+ $('cd').textContent=(T?'Higher is smarter, further left is faster. The line joins the smartest models for the time they take. The time scale is not even: each step is 2 to 3 times the one before.':'Higher is smarter, further left is cheaper. The line joins the best value models. The cost scale grows 10 times at each step.')+(no?` Not shown because the ${T?'time':'cost'} is not known: ${no}.`:'');
+ const W=1000,H=400,l=44,r=20,t=14,b=44,x=c=>l+(Math.log10(c)-lo)/span*(W-l-r),y=q=>H-b-q/70*(H-t-b);
+ let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Scatter chart of intelligence against ${T?'time':'cost'} per task. The table below has the same data.">`;
  for(let q=0;q<=70;q+=10)s+=`<line x1="${l}" x2="${W-r}" y1="${y(q)}" y2="${y(q)}" stroke="var(--line)"/><text x="${l-8}" y="${y(q)+4}" text-anchor="end">${q}</text>`;
- for(const c of[.01,.1,1,10])s+=`<text x="${x(c)}" y="${H-b+18}" text-anchor="middle">$${c}</text>`;
- s+=`<text x="${(W+l-r)/2}" y="${H-6}" text-anchor="middle">Cost per task (US dollars)</text>`;
- const B=R.filter(m=>m.best).sort((a,b)=>a.cost-b.cost);
- if(B.length>1)s+=`<polyline fill="none" stroke="var(--t2)" stroke-width="2" stroke-opacity=".55" points="${B.map(m=>x(m.cost)+','+y(m.iq)).join(' ')}"/>`;
- R.forEach((m,i)=>m.cost==null||(s+=`<g data-i="${i}"><circle cx="${x(m.cost)}" cy="${y(m.iq)}" r="13" fill="transparent"/><circle cx="${x(m.cost)}" cy="${y(m.iq)}" r="${m.best?6:5}" fill="${col(m.family)}" stroke="var(--s)" stroke-width="2"/></g>`));
+ for(const c of T?[.5,1,2,5,10,20,50]:[.01,.1,1,10])s+=`<text x="${x(c)}" y="${H-b+18}" text-anchor="middle">${T?c+" min":"$"+c}</text>`;
+ s+=`<text x="${(W+l-r)/2}" y="${H-6}" text-anchor="middle">${T?'Time per task (minutes)':'Cost per task (US dollars)'}</text>`;
+ const B=R.filter(top).sort((a,b)=>val(a)-val(b));
+ if(B.length>1)s+=`<polyline fill="none" stroke="var(--t2)" stroke-width="2" stroke-opacity=".55" points="${B.map(m=>x(val(m))+','+y(m.iq)).join(' ')}"/>`;
+ R.forEach((m,i)=>val(m)==null||(s+=`<g data-i="${i}"><circle cx="${x(val(m))}" cy="${y(m.iq)}" r="13" fill="transparent"/><circle cx="${x(val(m))}" cy="${y(m.iq)}" r="${top(m)?6:5}" fill="${col(m.family)}" stroke="var(--s)" stroke-width="2"/></g>`));
  $('chart').innerHTML=s+'</svg>';const tip=$('tip');tip.style.display='none';
  $('chart').onpointermove=e=>{const g=e.target.closest('g');if(!g){tip.style.display='none';return}const m=R[g.dataset.i];
-  tip.innerHTML=`<b>${esc(m.name)} (${esc(m.effort)})</b><br>${label(m.family)}${m.best?', best value':''}<br>Intelligence ${m.iq.toFixed(1)}<br>${money(m.cost)} per task<br>${ratio(m.value)} points per $1`;
+  tip.innerHTML=`<b>${esc(m.name)} (${esc(m.effort)})</b><br>${label(m.family)}${m.best?', best value':''}${T&&m.fast?', smartest for its time':''}<br>Intelligence ${m.iq.toFixed(1)}<br>${m.cost==null?'Cost not known':`${money(m.cost)} per task<br>${ratio(m.value)} points per $1`}<br>${m.time==null?'Time not known':mins(m.time)+' per task'}`;
   tip.style.display='block';tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=Math.min(e.clientY+14,innerHeight-tip.offsetHeight-8)+'px'};
  $('chart').onpointerleave=()=>tip.style.display='none';
 }
